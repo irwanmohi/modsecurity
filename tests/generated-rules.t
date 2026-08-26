@@ -105,13 +105,29 @@ ok(scalar(@r) == 1 && !&is_chain_starter($r[0]),
 ok(!!($r[0] =~ /ctl:ruleEngine=Off/),
  "per-path without domain: ctl still applied");
 
-# --- IP whitelist, direct connections -------------------------------------
+# --- IP whitelist, default mode (DetectionOnly) ---------------------------
+# The default matters on its own: a whitelist exists so trusted addresses are
+# never blocked, and DetectionOnly achieves that while still recording what
+# they triggered. ruleEngine=Off would achieve it by making the traffic
+# invisible, which is a far bigger concession than the feature needs.
 &set_ip_whitelist([ "203.0.113.5" ]);
 @r = &logical_rules("$tmp/wl.conf");
 ok(scalar(@r) == 1 && !&is_chain_starter($r[0]),
    "whitelist direct: one unchained rule");
-ok(!!($r[0] =~ /REMOTE_ADDR/ && $r[0] =~ /ctl:ruleEngine=Off/),
-   "whitelist direct: matches REMOTE_ADDR and applies ctl");
+ok(!!($r[0] =~ /REMOTE_ADDR/ && $r[0] =~ /ctl:ruleEngine=DetectionOnly/),
+   "whitelist direct: defaults to DetectionOnly, not a silent bypass");
+ok(!!($r[0] =~ /,log[,"]/ && $r[0] !~ /,nolog[,"]/),
+   "whitelist direct: DetectionOnly logs, so the whitelist leaves an audit trail");
+
+# --- IP whitelist, explicit bypass mode -----------------------------------
+# Still supported for operators who really want the engine off, but it has to
+# be asked for.
+$main::config{'ip_whitelist_mode'} = "off";
+&set_ip_whitelist([ "203.0.113.5" ]);
+@r = &logical_rules("$tmp/wl.conf");
+ok(!!($r[0] =~ /ctl:ruleEngine=Off/ && $r[0] =~ /,nolog[,"]/),
+   "whitelist bypass mode: ruleEngine=Off with nolog when explicitly requested");
+delete($main::config{'ip_whitelist_mode'});
 
 # --- IP whitelist behind a proxy (chained) --------------------------------
 $main::config{'client_ip_source'} = "xff";
@@ -123,8 +139,21 @@ ok(&no_action_on_starter(@r),
    "whitelist xff: chain starter carries no ctl (else every proxied request bypasses the WAF)");
 ok(!!($r[0] =~ /REMOTE_ADDR.*10\.0\.0\.1/ && !&has_nondisruptive($r[0])),
    "whitelist xff: the proxy-address test carries no ctl");
-ok(!!($r[1] =~ /X-Forwarded-For/ && $r[1] =~ /ctl:ruleEngine=Off/),
+ok(!!($r[1] =~ /X-Forwarded-For/ && $r[1] =~ /ctl:ruleEngine=DetectionOnly/),
    "whitelist xff: ctl rides on the forwarded client-IP test");
+
+# --- IP whitelist, bypass mode behind a proxy -----------------------------
+# The chain-starter invariant has to hold in bypass mode too: this is the
+# combination that produced a total WAF bypass before v0.23, because the
+# starter tests the proxy's own address and matches every proxied request.
+$main::config{'ip_whitelist_mode'} = "off";
+&set_ip_whitelist([ "203.0.113.5" ]);
+@r = &logical_rules("$tmp/wl.conf");
+ok(&no_action_on_starter(@r),
+   "whitelist xff bypass: chain starter still carries no ctl");
+ok(!!($r[1] =~ /X-Forwarded-For/ && $r[1] =~ /ctl:ruleEngine=Off/),
+   "whitelist xff bypass: Off rides on the forwarded client-IP test");
+delete($main::config{'ip_whitelist_mode'});
 
 # --- IP blocklist behind a proxy ------------------------------------------
 # deny is disruptive, so ModSecurity defers it until every link matches. It is

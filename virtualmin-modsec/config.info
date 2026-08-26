@@ -16,3 +16,4 @@ backup_interval=15,Min seconds between backups of a file (3600=hourly 86400=dail
 path_engine_file=18,Per-path engine mode rules file,0
 client_ip_source=16,Where to read the visitor's IP from,1,remote_addr:Connection address (direct / no proxy),xff:X-Forwarded-For (behind a reverse proxy)
 trusted_proxies=17,Trusted proxy addresses - required for X-Forwarded-For mode,0
+ip_whitelist_mode=19,How trusted whitelisted IPs are treated,1,detectiononly:Monitor - rules still log but never block (keeps an audit trail),off:Bypass - ModSecurity fully disabled for those IPs (no audit trail)

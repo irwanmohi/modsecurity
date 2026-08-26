@@ -836,6 +836,55 @@ if (&client_ip_source() eq 'xff') {
 return $text{'ip_mode_direct'};
 }
 
+# ip_wlmode_note()
+# One line on the whitelist page saying how matching addresses are treated.
+# A full bypass is worth flagging in colour: it is a deliberate hole in the WAF
+# and, unlike the monitoring mode, it leaves nothing behind in the logs.
+sub ip_wlmode_note
+{
+return &ip_whitelist_mode() eq 'off'
+	? "<font color=#cc8800><b>".$text{'ip_wlmode_bypass'}."</b></font>"
+	: $text{'ip_wlmode_monitor'};
+}
+
+# ip_whitelist_mode()
+# How the trusted-IP whitelist treats a matching request. "off" disables the
+# engine outright for those addresses: a full bypass that leaves no audit trail
+# at all. "detectiononly" keeps every rule evaluating and logging but never
+# blocking. Both guarantee a trusted address is never blocked -- which is the
+# whole point of a whitelist -- so the one that still records what those
+# addresses triggered is the sensible default. An operator who genuinely wants
+# the engine off can still say so.
+sub ip_whitelist_mode
+{
+my $m = $config{'ip_whitelist_mode'} || '';
+return $m eq 'off' ? 'off' : 'detectiononly';
+}
+
+# ip_whitelist_actions()
+# The rule actions and the ctl for the whitelist, derived from the mode above.
+# They are produced together because the two have to agree: a silent bypass
+# wants no log line, whereas monitoring is pointless if the match goes
+# unrecorded.
+sub ip_whitelist_actions
+{
+if (&ip_whitelist_mode() eq 'off') {
+	return ("phase:1,pass,nolog", "ctl:ruleEngine=Off");
+	}
+return ("phase:1,pass,log", "ctl:ruleEngine=DetectionOnly");
+}
+
+# ip_whitelist_mode_comment()
+# One line in the generated file saying which mode produced it, so the config
+# on disk explains itself without a trip back to the UI.
+sub ip_whitelist_mode_comment
+{
+return &ip_whitelist_mode() eq 'off'
+	? "# Mode: Off - ModSecurity is fully disabled for these addresses."
+	: "# Mode: DetectionOnly - rules still evaluate and log for these ".
+	  "addresses, but never block.";
+}
+
 # set_ip_whitelist(\@ips)
 # Replace the trusted-IP whitelist with @ips (one ipMatch rule that turns the
 # engine off for those addresses), then reload with rollback on failure.
@@ -860,11 +909,12 @@ if (!@clean) {
 	}
 my $gid = ($config{'id_base'} || 9000000) + 200000;
 my $list = join(",", @clean);
-my ($rule, $rerr) = &ip_rule_lines($gid, $list, "phase:1,pass,nolog",
-				   "ctl:ruleEngine=Off");
+my ($wl_actions, $wl_ctl) = &ip_whitelist_actions();
+my ($rule, $rerr) = &ip_rule_lines($gid, $list, $wl_actions, $wl_ctl);
 $rule || return (0, $rerr);
 my @lines = (
 	"# Managed by Virtualmin ModSecurity Manager - trusted IP whitelist.",
+	&ip_whitelist_mode_comment(),
 	&ip_source_header_comment(),
 	"# virtualmin-modsec-ipwhitelist: $list",
 	@$rule);

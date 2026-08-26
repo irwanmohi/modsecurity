@@ -17,8 +17,9 @@ the rule engine and install/tune the OWASP Core Rule Set.
 - **One-click allow** — whitelist a rule for a single domain (scoped by `Host`
   header, so other sites stay protected) or globally. Optionally whitelist just
   one parameter of a rule instead of the whole rule (`ctl:ruleRemoveTargetById`).
-- **Trusted IP whitelist** — let your admin/office IPs, monitoring, or payment
-  callbacks bypass ModSecurity entirely (`@ipMatch`).
+- **Trusted IP whitelist** — make sure your admin/office IPs, monitoring, or
+  payment callbacks are never blocked (`@ipMatch`). They run in DetectionOnly by
+  default, so you keep an audit trail; a full bypass is available if you want it.
 - **By-IP view + blocklist** — see attempts grouped by client IP (hits, blocks,
   domains targeted) and one-click **whitelist** a trusted IP or **block** an
   attacker (denied with 403).
@@ -168,7 +169,7 @@ forwarded IP:
 
 ```apache
 SecRule REMOTE_ADDR "@ipMatch 10.0.0.1" \
-    "id:9200000,phase:1,pass,nolog,ctl:ruleEngine=Off,chain"
+    "id:9200000,phase:1,pass,log,ctl:ruleEngine=DetectionOnly,chain"
     SecRule REQUEST_HEADERS:X-Forwarded-For "@ipMatch 203.0.113.5"
 ```
 
@@ -198,9 +199,22 @@ Use `mod_remoteip` if you can; use the X-Forwarded-For mode when you can't.
 ### Trusted IP whitelist
 
 Open **Trusted IP whitelist** from the dashboard and enter one IP or CIDR per
-line (IPv4 or IPv6). Requests from those addresses bypass ModSecurity entirely
-— ideal for your admin IP, monitoring probes, or payment-gateway callbacks that
-keep tripping the rules.
+line (IPv4 or IPv6) — ideal for your admin IP, monitoring probes, or
+payment-gateway callbacks that keep tripping the rules.
+
+Two modes, chosen under **Module Config** with *How trusted whitelisted IPs are
+treated*:
+
+- **Monitor** (default) — `ctl:ruleEngine=DetectionOnly`. Rules still evaluate
+  and log for those addresses, but never block them. They cannot be blocked,
+  and you can still see what they triggered.
+- **Bypass** — `ctl:ruleEngine=Off`. ModSecurity is switched off entirely for
+  those addresses: nothing is evaluated and **nothing is logged**, so their
+  traffic leaves no trace at all.
+
+Monitor is the default because both modes deliver what a whitelist is for — a
+trusted address is never blocked — and only one of them still tells you what
+that address did. Reach for Bypass only when the logging itself is the problem.
 
 ### Events by IP (whitelist or block attackers)
 
@@ -388,6 +402,28 @@ your system differs from the defaults:
 ---
 
 ## Changelog
+
+### 0.27 — whitelist no longer a silent bypass
+
+The trusted IP whitelist wrote `ctl:ruleEngine=Off` with `nolog`, so whitelisted
+addresses were not merely exempt from blocking: ModSecurity stopped evaluating
+them altogether and recorded nothing. On a production site that meant the
+addresses most likely to be worth auditing — admin VPNs, office ranges — were
+the only ones invisible in the logs.
+
+- New Module Config setting **How trusted whitelisted IPs are treated**:
+  *Monitor* (`DetectionOnly` + `log`, the new default) or *Bypass*
+  (`ruleEngine=Off` + `nolog`, the old behaviour, still available on request).
+- The whitelist page states which mode is active, flagging Bypass in colour.
+- The generated file carries a `# Mode:` line so it explains itself on disk.
+- `tests/generated-rules.t` covers both modes, including the chain-starter
+  invariant in Bypass mode behind a proxy — the combination that caused the
+  0.23 outage.
+
+Upgrading changes behaviour for existing whitelists: they keep working and
+still cannot be blocked, but they now log. Set the mode to *Bypass* to restore
+the old silence. **Existing entries must be re-saved from the whitelist page**
+for the file on disk to be rewritten.
 
 ### 0.26 — audit fixes
 
