@@ -18,7 +18,12 @@ our (%text, %config, %access, $module_name);
 sub list_system_info
 {
 my ($data, $in) = @_;
-return ( ) if (!&foreign_available($module_name));
+# Webmin loads this through foreign_require, and in that package $module_name
+# comes back undefined -- which turned the access check into
+# foreign_available(undef) and hid the block from everyone. Fall back to the
+# literal name so the check tests what it is meant to test.
+my $mod = $module_name || "virtualmin-modsec";
+return ( ) if (!&foreign_available($mod));
 # Respect the module's own view right when an ACL has set it.
 return ( ) if (defined($access{'view'}) && !$access{'view'});
 

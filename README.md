@@ -403,6 +403,23 @@ your system differs from the defaults:
 
 ## Changelog
 
+### 0.29 — the System Information block never appeared
+
+The block added in 0.28 was hidden from everyone. Webmin loads `system_info.pl`
+through `foreign_require`, and in that package `$module_name` comes back
+undefined, so the access check became `foreign_available(undef)` — always
+false. It now falls back to the literal module name, so the check tests what it
+was meant to test.
+
+Confirmed through Webmin's own `foreign_require`/`foreign_call` path: 0 blocks
+before, 1 after.
+
+Note that the Authentic theme caches the collected system info per user, under
+`/var/webmin/modules/authentic-theme/combined-system-info-<user>`. After
+upgrading, use the refresh control on the System Information page to recollect,
+or the old cached page keeps showing.
+
+
 ### 0.28 — ModSecurity block on the System Information page
 
 Adds `system_info.pl`, so Webmin's **System Information** page now shows a
