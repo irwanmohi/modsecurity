@@ -210,3 +210,11 @@ ip_mode_xff=Behind a reverse proxy: matching X-Forwarded-For, but only for reque
 ip_mode_remoteip=Module Config asks for X-Forwarded-For, but mod_remoteip is active on this server. It consumes that header before ModSecurity evaluates the request, so rules matching it could never fire — and it has already put the real visitor address into REMOTE_ADDR. These lists are therefore matched on REMOTE_ADDR, which is the correct source here. You can set "Where to read the visitor's IP from" back to "Connection address" under Module Config to make this explicit.
 ip_wlmode_monitor=Whitelisted addresses run in DetectionOnly: rules still evaluate and log, but never block. They cannot be blocked, and you keep a record of what they triggered. Change "How trusted whitelisted IPs are treated" under Module Config to switch.
 ip_wlmode_bypass=Whitelisted addresses bypass ModSecurity entirely (ruleEngine=Off). Nothing is evaluated and nothing is logged for them, so there is no audit trail of their traffic. Consider "Monitor" under Module Config instead.
+
+sysinfo_title=ModSecurity
+sysinfo_modsec=ModSecurity version
+sysinfo_engine=Rule engine
+sysinfo_crs=Core Rule Set
+sysinfo_manager=Manager module
+sysinfo_nocrs=Not installed
+sysinfo_unknown=Unknown

@@ -403,6 +403,28 @@ your system differs from the defaults:
 
 ## Changelog
 
+### 0.28 — ModSecurity block on the System Information page
+
+Adds `system_info.pl`, so Webmin's **System Information** page now shows a
+ModSecurity block: engine version, current rule engine state, Core Rule Set
+version, and the manager module's own version.
+
+The rows already on that page — Webmin version, Virtualmin version, Firewall
+version — are hardcoded in the Authentic theme, so a module cannot add to that
+table. This appears as its own block on the same page, which is the supported
+route and survives theme upgrades.
+
+**Also fixes a wrong CRS version.** `crs_version_installed()` scanned the rule
+files and took the first `OWASP_CRS/x.y.z` it found. On a stock CRS 3.3.2
+install that is a **comment** at the top of `REQUEST-901-INITIALIZATION.conf`
+quoting an example audit-log line from 3.1.0 — the real
+`SecComponentSignature` sits four lines below it. The Engine page therefore
+reported 3.1.0 on a 3.3.2 install, which also skewed the "update available"
+comparison against the latest OWASP release. It now asks the package manager
+first, and when it does read the files it skips comments and prefers
+`SecComponentSignature`.
+
+
 ### 0.27 — whitelist no longer a silent bypass
 
 The trusted IP whitelist wrote `ctl:ruleEngine=Off` with `nolog`, so whitelisted

@@ -218,6 +218,29 @@ $main::config{'backup_dir'}     = "/var/lib/virtualmin-modsec/backups";
 ok(!&backup_dir_hazard(), "a backup dir outside that tree is not flagged");
 $main::config{'backup_dir'}     = "$tmp/backups";
 
+# --- CRS version must not be read out of a comment ---------------------
+# A stock CRS 3.3.2 REQUEST-901-INITIALIZATION.conf opens with a comment
+# quoting an example audit-log line from 3.1.0, with the real
+# SecComponentSignature a few lines below. Taking the first match in file
+# order reported the commented version, which then also skewed the
+# "update available" comparison on the Engine page.
+mkdir("$tmp/crsdir");
+mkdir("$tmp/crsdir/rules");
+open(my $ci, ">", "$tmp/crsdir/rules/REQUEST-901-INITIALIZATION.conf") || die $!;
+print $ci "# - Producer: ModSecurity for Apache/2.9.1; OWASP_CRS/3.1.0.\n";
+print $ci "SecComponentSignature \"OWASP_CRS/3.3.2\"\n";
+print $ci "    ver:'OWASP_CRS/3.3.2',\n";
+close($ci);
+$main::config{'crs_dir'}   = "$tmp/crsdir";
+$main::config{'crs_setup'} = "$tmp/crsdir/absent-setup.conf";
+$main::config{'crs_pkg'}   = "modsecurity-crs";
+my $prevbq = $WebminCore::BACKQUOTE;
+$WebminCore::BACKQUOTE = sub { $? = 0; return ""; };   # no package manager answer
+my $cv = &crs_version_installed();
+$WebminCore::BACKQUOTE = $prevbq;
+ok(defined($cv) && $cv eq "3.3.2",
+   "CRS version comes from SecComponentSignature, not the 3.1.0 comment");
+
 print "\n1..$count\n";
 if ($fails) { print "FAILED $fails of $count\n"; exit(1); }
 print "All $count checks passed\n";

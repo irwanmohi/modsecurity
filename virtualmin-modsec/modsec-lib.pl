@@ -120,6 +120,33 @@ print "<div style='text-align:center;font-size:11px;opacity:0.6;margin:6px 0'>",
 &ui_print_footer(@_);
 }
 
+# modsec_version()
+# The ModSecurity engine's own version, which is not the same thing as the CRS
+# rule set version the rest of the module deals with. Asks the package manager
+# first -- authoritative and cheap -- and falls back to the banner Apache logs
+# at startup, which is only present if the log has not rotated since a restart.
+sub modsec_version
+{
+my $v;
+if (&has_command("dpkg-query")) {
+	my $o = &backquote_command(
+		"dpkg-query -W -f='\${Version}' libapache2-mod-security2 2>/dev/null");
+	($v) = $o =~ /^(\d+\.\d+(?:\.\d+)?)/;
+	}
+if (!$v && &has_command("rpm")) {
+	my $o = &backquote_command(
+		"rpm -q --qf '%{VERSION}' mod_security 2>/dev/null");
+	($v) = $o =~ /^(\d+\.\d+(?:\.\d+)?)/;
+	}
+if (!$v && $config{'error_log'} && -r $config{'error_log'}) {
+	my $o = &backquote_command(
+		"grep -ohE 'ModSecurity for Apache/[0-9.]+' ".
+		quotemeta($config{'error_log'})." 2>/dev/null | tail -1");
+	($v) = $o =~ m{ModSecurity for Apache/([0-9.]+)};
+	}
+return $v;
+}
+
 # get_engine_state()
 # Returns the current SecRuleEngine value (On / DetectionOnly / Off / undef)
 # by reading the main modsecurity.conf.
@@ -1383,24 +1410,43 @@ return &apply_changes();
 }
 
 # crs_version_installed()
-# Best-effort detection of the installed CRS version (e.g. "3.3.2").
+# The installed CRS version (e.g. "3.3.2").
+#
+# Ask the package manager first: it is authoritative. Scanning the rule files
+# used to come first and took the first match in file order, which on a stock
+# CRS 3.3.2 install reported 3.1.0 -- REQUEST-901-INITIALIZATION.conf opens
+# with a comment quoting an example audit-log line from an older release, and
+# the real SecComponentSignature is four lines below it. So comments are
+# skipped now, SecComponentSignature is preferred, and of the remaining
+# matches the highest wins rather than the first.
 sub crs_version_installed
 {
 my $v;
+foreach my $cmd ("dpkg-query -W -f='\${Version}' ".
+		 quotemeta($config{'crs_pkg'})." 2>/dev/null",
+		 "rpm -q --qf '%{VERSION}' ".
+		 quotemeta($config{'crs_pkg'})." 2>/dev/null") {
+	my ($bin) = split(/\s+/, $cmd);
+	next if (!&has_command($bin));
+	my $o = &backquote_command($cmd);
+	($v) = $o =~ /(\d+\.\d+\.\d+)/;
+	last if ($v);
+	}
+return $v if ($v);
+
+my ($best, $sig);
 foreach my $f ($config{'crs_setup'},
 	       "$config{'crs_dir'}/rules/REQUEST-901-INITIALIZATION.conf") {
 	next if (!$f || !-r $f);
 	foreach my $l (@{&read_file_lines($f, 1)}) {
-		if ($l =~ m{OWASP_CRS/(\d+\.\d+\.\d+)}) { $v = $1; last; }
+		next if ($l =~ /^\s*#/);
+		my ($found) = $l =~ m{OWASP_CRS/(\d+\.\d+\.\d+)};
+		next if (!$found);
+		$sig = $found if ($l =~ /SecComponentSignature/ && !$sig);
+		$best = $found if (!$best || &version_newer($found, $best));
 		}
-	last if ($v);
 	}
-if (!$v) {
-	my $o = &backquote_command(
-		"dpkg-query -W -f='\${Version}' $config{'crs_pkg'} 2>/dev/null");
-	($v) = $o =~ /(\d+\.\d+\.\d+)/;
-	}
-return $v;
+return $sig || $best;
 }
 
 # crs_version_latest()
