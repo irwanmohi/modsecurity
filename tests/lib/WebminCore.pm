@@ -46,6 +46,19 @@ no strict 'refs';
 	};
 *{"${c}::print_tempfile"}   = sub { print {$_[0]} $_[1]; };
 *{"${c}::close_tempfile"}   = sub { close($_[0]); };
+*{"${c}::foreign_available"} = sub {
+	# Webmin returns false for an undefined or unknown module name. That is
+	# exactly what hid the System Information block in v0.28: system_info.pl
+	# passed an undefined $module_name, so this returned false for everyone.
+	return (defined($_[0]) && $_[0] eq 'virtualmin-modsec') ? 1 : 0;
+	};
+*{"${c}::html_escape"} = sub {
+	my ($s) = @_;
+	return "" if (!defined($s));
+	$s =~ s/&/&amp;/g; $s =~ s/</&lt;/g;
+	$s =~ s/>/&gt;/g;  $s =~ s/"/&quot;/g;
+	return $s;
+	};
 *{"${c}::backquote_command"} = sub {
 	# Tests set $WebminCore::BACKQUOTE to fake (or pass through) shell output,
 	# which is how the mod_remoteip detection gets exercised without Apache.

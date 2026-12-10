@@ -241,6 +241,26 @@ $WebminCore::BACKQUOTE = $prevbq;
 ok(defined($cv) && $cv eq "3.3.2",
    "CRS version comes from SecComponentSignature, not the 3.1.0 comment");
 
+# v0.28 shipped a System Information block that nobody ever saw. Webmin loads
+# system_info.pl through foreign_require, and in that package $module_name is
+# undefined, so the guard became foreign_available(undef) -- false for every
+# user. Calling list_system_info() directly with $module_name still set does
+# NOT catch this, which is exactly why it shipped broken after being checked
+# on a live server. Clear it first, the way the foreign package leaves it.
+{
+local $SIG{__WARN__} = sub { };   # re-running modsec-lib.pl redefines subs
+require './system_info.pl';
+local $main::module_name = undef;
+my @blocks = &list_system_info({}, undef);
+ok(scalar(@blocks) == 1,
+   "System Information block survives an undefined \$module_name");
+my $b = $blocks[0] || {};
+ok(($b->{'priority'} || 0) == 50,
+   "block carries a priority so it is not buried at the foot of the page");
+ok(ref($b->{'table'}) eq 'ARRAY' && scalar(@{$b->{'table'}}) == 4,
+   "block lists ModSecurity, engine, CRS and module versions");
+}
+
 print "\n1..$count\n";
 if ($fails) { print "FAILED $fails of $count\n"; exit(1); }
 print "All $count checks passed\n";

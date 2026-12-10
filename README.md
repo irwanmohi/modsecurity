@@ -403,6 +403,21 @@ your system differs from the defaults:
 
 ## Changelog
 
+### 0.30 — the block now sorts near the top, and is finally tested
+
+Webmin sorts System Information blocks by descending priority, and every
+block without one lands at 0 — which left the ModSecurity block near the
+foot of a long page, below the package updates and the reboot notices. It
+now carries `priority => 50`: below the core system table and Virtualmin's
+own top block (both 100), above the unprioritised rest.
+
+`system_info.pl` had no test coverage at all, which is how 0.28 shipped a
+block that was hidden from every user. The suite now loads it with
+`$module_name` cleared, the way Webmin's foreign package leaves it, and
+asserts a block still comes back. Verified to fail against the 0.28 shape
+before being committed.
+
+
 ### 0.29 — the System Information block never appeared
 
 The block added in 0.28 was hidden from everyone. Webmin loads `system_info.pl`

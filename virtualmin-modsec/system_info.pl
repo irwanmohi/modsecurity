@@ -47,10 +47,15 @@ my $mod = &module_version();
 push(@table, { 'desc'  => $text{'sysinfo_manager'},
 	       'value' => $mod ? &html_escape($mod) : $unknown });
 
+# Webmin sorts blocks by descending priority and everything without one
+# lands at 0, which buried this block near the foot of the page. 100 is
+# the core system table and Virtualmin's own top block; 50 sits below
+# those and above the unprioritised crowd.
 return ( { 'type'  => 'table',
 	   'id'    => 'virtualmin-modsec',
 	   'desc'  => $text{'sysinfo_title'},
 	   'open'  => 1,
+	   'priority' => 50,
 	   'table' => \@table } );
 }
 
